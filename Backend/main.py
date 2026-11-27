@@ -1,4 +1,5 @@
 from pathlib import Path
+from math import isclose
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,7 +24,15 @@ from image_analysis import analyze_delta_e
 
 BASE_DIR = Path(__file__).resolve().parent
 
-
+# Render runs on Linux, so folder names are case-sensitive.
+# Support both lowercase/uppercase and both common project layouts:
+#
+# Fresen/
+# ├── Backend/
+# │   └── main.py
+# └── frontend/   (recommended)
+#
+# or Backend/frontend/
 _FRONTEND_CANDIDATES = [
     BASE_DIR.parent / "frontend",
     BASE_DIR.parent / "Frontend",
@@ -48,15 +57,18 @@ MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 SAFE_N_THRESHOLD_MG_PER_100G = 30.0
 
 
+# ============================================================
 # FASTAPI APP
-
+# ============================================================
 
 app = FastAPI(
     title="Fresen API",
-    version="1.1.1",
+    version="1.2.0",
     description="pH-sensitive food-film colour analysis API",
 )
 
+# Same-origin serving is used in the supplied project. CORS is kept permissive
+# during school-project development so a separate local frontend can still call it.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -66,8 +78,9 @@ app.add_middleware(
 )
 
 
-
+# ============================================================
 # REQUEST MODELS / HELPERS
+# ============================================================
 
 class CalibrationPointIn(BaseModel):
     n: float = Field(ge=0)
@@ -90,7 +103,9 @@ async def read_image(upload: UploadFile) -> bytes:
     return content
 
 
+# ============================================================
 # HEALTH
+# ============================================================
 
 @app.get("/api/health")
 def health():
@@ -101,8 +116,9 @@ def health():
     }
 
 
+# ============================================================
 # CALIBRATION API
-
+# ============================================================
 
 @app.get("/api/calibration")
 def get_calibration():
@@ -175,21 +191,42 @@ async def analyze(
         freshness = None
         if estimate is not None:
             estimated_n = float(estimate["value"])
-            is_spoiled = estimated_n > SAFE_N_THRESHOLD_MG_PER_100G
+            raw_n = float(estimate["raw_value"])
+            threshold = SAFE_N_THRESHOLD_MG_PER_100G
+            # Suppress floating-point noise exactly at the decision boundary.
+            if isclose(estimated_n, threshold, rel_tol=0.0, abs_tol=1e-9):
+                estimated_n = threshold
+                estimate["value"] = threshold
+            # Do not treat a negative inverse-regression result as fresh.
+            within_range = bool(estimate["within_calibration_range"] and raw_n >= 0)
+            estimate["within_calibration_range"] = within_range
+            is_spoiled = estimated_n > threshold if raw_n >= 0 else None
+
+            # A threshold-relative index, NOT a biological spoilage percentage.
+            threshold_percent = 100.0 * estimated_n / threshold if raw_n >= 0 else None
+            excess_percent = max(0.0, threshold_percent - 100.0) if threshold_percent is not None else None
+            if raw_n < 0:
+                message = "Mô hình cho N âm trước khi giới hạn về 0. Không thể đánh giá mẫu đáng tin cậy."
+                status = "undetermined"
+            elif is_spoiled:
+                message = "N ước tính vượt ngưỡng đánh giá của dự án. Không nên sử dụng mẫu."
+                status = "spoiled"
+            else:
+                message = "N ước tính không vượt ngưỡng đánh giá của dự án. Không xác nhận an toàn thực phẩm."
+                status = "usable"
+            if not within_range:
+                message += " Kết quả nằm ngoài phạm vi đường chuẩn; cần kiểm tra lại bằng phương pháp thực nghiệm."
 
             freshness = {
-                "threshold": SAFE_N_THRESHOLD_MG_PER_100G,
+                "threshold": threshold,
                 "unit": "mg/100g",
                 "is_spoiled": is_spoiled,
-                "status": "spoiled" if is_spoiled else "usable",
-                "message": (
-                    "Nồng độ N ước tính vượt 30 mg/100g. "
-                    "Theo ngưỡng của dự án, thực phẩm được xếp vào nhóm đã hỏng và không nên sử dụng."
-                    if is_spoiled
-                    else
-                    "Nồng độ N ước tính không vượt 30 mg/100g. "
-                    "Theo ngưỡng của dự án, thực phẩm được xếp vào nhóm còn sử dụng."
-                ),
+                "status": status,
+                "message": message,
+                "threshold_percent": threshold_percent,
+                "excess_percent": excess_percent,
+                "index_kind": "N_relative_to_threshold",
+                "within_calibration_range": within_range,
             }
 
         return {
@@ -204,7 +241,9 @@ async def analyze(
         raise api_error(exc)
 
 
+# ============================================================
 # FRONTEND
+# ============================================================
 
 @app.get("/")
 def frontend_home():
