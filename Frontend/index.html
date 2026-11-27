@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#eef6ff">
     <title>Fresen — Phân tích độ tươi bằng màng nhạy pH</title>
-    <link rel="stylesheet" href="/static/style.css?v=7">
+    <link rel="stylesheet" href="/static/style.css?v=8">
 </head>
 <body>
 <header class="header">
@@ -187,9 +187,20 @@
                 <div class="result-card result-violet"><span>CIELAB mẫu</span><strong id="labResult">—</strong></div>
                 <div class="result-card result-orange"><span>ΔE (CIE76)</span><strong id="deltaEResult">—</strong></div>
                 <div class="result-card result-cyan"><span>Nồng độ N suy ra</span><strong id="nResult">—</strong></div>
-                <div class="result-card result-gray"><span>Ngưỡng N an toàn</span><strong id="thresholdResult">30 mg/100g</strong></div>
+                <div class="result-card result-gray"><span>Ngưỡng đánh giá N</span><strong id="thresholdResult">30 mg/100g</strong></div>
                 <div class="result-card result-green"><span>Đánh giá mẫu</span><strong id="freshnessResult">—</strong></div>
             </div>
+
+            <section id="thresholdIndex" class="threshold-index" aria-labelledby="thresholdIndexTitle">
+                <div class="index-heading">
+                    <div><span class="index-kicker">CHỈ SỐ ĐỊNH LƯỢNG</span><h3 id="thresholdIndexTitle">Mức N so với ngưỡng</h3></div>
+                    <strong id="thresholdPercent">—</strong>
+                </div>
+                <div class="index-track" aria-hidden="true"><div id="thresholdFill" class="index-fill"></div></div>
+                <div class="index-scale"><span>0%</span><span id="indexLimit">100% = 30 mg/100g</span></div>
+                <p id="thresholdExplanation" role="status" aria-live="polite">Chưa có kết quả định lượng.</p>
+                <p class="index-note">Chỉ số = N ước tính / ngưỡng N × 100%. Có thể vượt 100%. Không phải tỷ lệ thực phẩm bị phân hủy, xác suất hư hỏng hay tỷ lệ an toàn còn lại.</p>
+            </section>
 
             <div id="freshnessAlert" class="freshness-alert alert-neutral" role="status" aria-live="polite">
                 <div id="freshnessAlertIcon" class="alert-icon">i</div>
@@ -200,7 +211,7 @@
                 </div>
             </div>
 
-            <div class="project-note">Kết quả được diễn giải theo ngưỡng của dự án và không thay thế kiểm nghiệm an toàn thực phẩm chuyên môn.</div>
+            <div class="project-note">Kết quả được diễn giải theo ngưỡng của dự án, không xác nhận thực phẩm an toàn để ăn và không thay thế kiểm nghiệm chuyên môn.</div>
 
             <details class="technical-details">
                 <summary>Thông số kỹ thuật</summary>
@@ -228,6 +239,6 @@
 <footer class="footer">
     <strong>Fresen</strong><span>Scientific Research Prototype · CIELAB · CIE76 · FastAPI</span>
 </footer>
-<script src="/static/app.js?v=7"></script>
+<script src="/static/app.js?v=8"></script>
 </body>
 </html>
