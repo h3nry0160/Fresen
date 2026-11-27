@@ -316,46 +316,40 @@ function renderResult(result) {
 
     alertEl.classList.remove("alert-neutral", "alert-safe", "alert-danger", "alert-warning");
 
+    renderThresholdIndex(result);
     if (result.estimated_n) {
         const nValue = Number(result.estimated_n.value);
         const threshold = Number(result.freshness?.threshold ?? 30);
-
-        $("nResult").textContent =
-            Number.isFinite(nValue) ? `${nValue.toFixed(3)} mg/100g` : "—";
-
-        $("thresholdResult").textContent = `${threshold.toFixed(0)} mg/100g`;
-
+        const rawN = Number(result.estimated_n.raw_value ?? nValue);
         const withinRange = result.estimated_n.within_calibration_range === true;
+        $("nResult").textContent = rawN < 0 ? "Không xác định (N âm)" :
+            Number.isFinite(nValue) ? `${nValue.toFixed(3)} mg/100g` : "—";
+        $("thresholdResult").textContent = `${threshold} mg/100g`;
+
         const rangeMessage = withinRange
             ? "Giá trị nằm trong khoảng của đường chuẩn."
-            : "Lưu ý: giá trị nằm ngoài khoảng đường chuẩn nên kết quả đang được ngoại suy và có độ tin cậy thấp hơn.";
-
+            : "Cảnh báo: kết quả ngoài khoảng đường chuẩn; cần kiểm tra lại bằng phương pháp thực nghiệm.";
         let assessmentMessage = "";
 
-        if (result.freshness?.is_spoiled === true) {
-            $("freshnessResult").textContent = "THỰC PHẨM HỎNG";
-            alertEl.classList.add("alert-danger");
-            alertIcon.textContent = "!";
-            alertTitle.textContent = "VƯỢT NGƯỠNG AN TOÀN — KHÔNG NÊN SỬ DỤNG";
-            assessmentMessage =
-                `Nồng độ N ước tính là ${nValue.toFixed(3)} mg/100g, vượt ngưỡng an toàn ${threshold.toFixed(0)} mg/100g. ` +
-                "Theo tiêu chí đánh giá của hệ thống, mẫu được xếp vào nhóm thực phẩm hỏng và không nên sử dụng.";
-        } else if (result.freshness?.is_spoiled === false) {
-            $("freshnessResult").textContent = "CÒN SỬ DỤNG";
-            alertEl.classList.add("alert-safe");
-            alertIcon.textContent = "✓";
-            alertTitle.textContent = "MẪU NẰM TRONG NGƯỠNG AN TOÀN";
-            assessmentMessage =
-                `Nồng độ N ước tính là ${nValue.toFixed(3)} mg/100g, không vượt ngưỡng an toàn ${threshold.toFixed(0)} mg/100g. ` +
-                "Theo tiêu chí đánh giá của hệ thống, mẫu hiện được xếp vào nhóm còn sử dụng.";
-        } else {
+        if (rawN < 0 || result.freshness?.is_spoiled == null) {
             $("freshnessResult").textContent = "CHƯA ĐÁNH GIÁ";
             alertEl.classList.add("alert-warning");
             alertIcon.textContent = "?";
             alertTitle.textContent = "CHƯA THỂ ĐÁNH GIÁ MẪU";
-            assessmentMessage = "Hệ thống chưa có đủ dữ liệu để đưa ra đánh giá độ tươi cho mẫu này.";
+            assessmentMessage = rawN < 0 ? "Mô hình cho N âm trước khi giới hạn về 0; không dùng kết quả này để kết luận độ tươi." : "Hệ thống chưa có đủ dữ liệu để đánh giá mẫu này.";
+        } else if (result.freshness.is_spoiled === true) {
+            $("freshnessResult").textContent = "VƯỢT NGƯỠNG";
+            alertEl.classList.add("alert-danger");
+            alertIcon.textContent = "!";
+            alertTitle.textContent = "ƯỚC TÍNH VƯỢT NGƯỠNG — KHÔNG NÊN SỬ DỤNG";
+            assessmentMessage = `N ước tính ${nValue.toFixed(3)} mg/100g, vượt ngưỡng đánh giá ${threshold} mg/100g.`;
+        } else {
+            $("freshnessResult").textContent = "KHÔNG VƯỢT NGƯỠNG";
+            alertEl.classList.add(withinRange ? "alert-safe" : "alert-warning");
+            alertIcon.textContent = withinRange ? "✓" : "!";
+            alertTitle.textContent = "ƯỚC TÍNH KHÔNG VƯỢT NGƯỠNG";
+            assessmentMessage = `N ước tính ${nValue.toFixed(3)} mg/100g, không vượt ngưỡng đánh giá ${threshold} mg/100g. Kết quả không xác nhận mẫu an toàn để ăn.`;
         }
-
         messageEl.textContent = `${assessmentMessage} ${rangeMessage}`;
     } else {
         $("nResult").textContent = "Chưa có đường chuẩn";
@@ -364,14 +358,40 @@ function renderResult(result) {
         alertEl.classList.add("alert-warning");
         alertIcon.textContent = "?";
         alertTitle.textContent = "CHƯA THỂ SUY RA NỒNG ĐỘ N";
-        messageEl.textContent =
-            `Đã tính được ΔE = ${Number.isFinite(deltaE) ? deltaE.toFixed(3) : "—"}, ` +
-            "nhưng chưa thể suy ra nồng độ N. Hãy kiểm tra dữ liệu đường chuẩn.";
+        messageEl.textContent = `Đã tính được ΔE = ${Number.isFinite(deltaE) ? deltaE.toFixed(3) : "—"}, nhưng chưa thể suy ra nồng độ N. Hãy kiểm tra dữ liệu đường chuẩn.`;
     }
 
     $("technicalResult").textContent = JSON.stringify(result, null, 2);
     $("resultSection").classList.remove("hidden");
     $("resultSection").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderThresholdIndex(result) {
+    const panel = $("thresholdIndex");
+    const value = $("thresholdPercent");
+    const fill = $("thresholdFill");
+    const explanation = $("thresholdExplanation");
+    const f = result.freshness;
+    const percent = f?.threshold_percent;
+    panel.classList.remove("index-below", "index-above", "index-uncertain");
+    $("indexLimit").textContent = `100% = ${f?.threshold ?? 30} mg/100g`;
+    if (typeof percent !== "number" || !Number.isFinite(percent) || percent < 0) {
+        value.textContent = "—";
+        fill.style.width = "0%";
+        panel.classList.add("index-uncertain");
+        explanation.textContent = "Chưa có chỉ số hợp lệ. Cần đường chuẩn và N ước tính không âm trước khi giới hạn.";
+        return;
+    }
+    value.textContent = `${percent.toFixed(1)}%`;
+    fill.style.width = `${Math.min(100, percent)}%`;
+    const outside = result.estimated_n?.within_calibration_range !== true;
+    const above = f.is_spoiled === true;
+    panel.classList.add(outside ? "index-uncertain" : above ? "index-above" : "index-below");
+    let detail = above
+        ? `N ước tính vượt ngưỡng ${f.excess_percent.toFixed(1)}% (thanh hiển thị tối đa 100%).`
+        : percent === 100 ? "N ước tính đúng bằng ngưỡng đánh giá." : `N ước tính thấp hơn ngưỡng ${(100 - percent).toFixed(1)}%.`;
+    if (outside) detail += " Ngoài phạm vi đường chuẩn: chỉ là giá trị ngoại suy, chưa được kiểm chứng.";
+    explanation.textContent = detail;
 }
 
 function saveHistory(result) {
@@ -382,10 +402,12 @@ function saveHistory(result) {
         lab: result.sample.lab,
         reference_lab: result.reference.lab,
         deltaE: result.deltaE,
-        N: result.estimated_n?.value ?? null,
+        N: (result.estimated_n?.raw_value ?? 0) < 0 ? null : result.estimated_n?.value ?? null,
         inRange: result.estimated_n?.within_calibration_range ?? null,
         threshold: result.freshness?.threshold ?? 30,
         freshnessStatus: result.freshness?.status ?? null,
+        thresholdPercent: result.freshness?.threshold_percent ?? null,
+        excessPercent: result.freshness?.excess_percent ?? null,
     };
     state.history.unshift(item);
     state.history = state.history.slice(0, 200);
@@ -400,7 +422,8 @@ function renderHistory() {
             <h3>${escapeHTML(item.sample)}</h3>
             <p><strong>Thời gian:</strong> ${new Date(item.date).toLocaleString()}</p>
             <p><strong>ΔE:</strong> ${format(item.deltaE, 3)} · <strong>N:</strong> ${item.N == null ? "N/A" : format(item.N, 3) + " mg/100g"}</p>
-            <p><strong>Trạng thái:</strong> ${item.freshnessStatus === "spoiled" ? "THỰC PHẨM HỎNG" : item.freshnessStatus === "usable" ? "CÒN SỬ DỤNG" : "CHƯA ĐÁNH GIÁ"}</p>
+            <p><strong>Trạng thái:</strong> ${item.freshnessStatus === "spoiled" ? "VƯỢT NGƯỠNG" : item.freshnessStatus === "usable" ? "KHÔNG VƯỢT NGƯỠNG" : "CHƯA ĐÁNH GIÁ"}</p>
+            <p><strong>Mức N so với ngưỡng:</strong> ${item.thresholdPercent == null ? "—" : format(item.thresholdPercent, 1) + "%"}${item.inRange === false ? " · Ngoài khoảng đường chuẩn" : ""}</p>
             <p><strong>CIELAB:</strong> L* ${format(item.lab.L, 2)}, a* ${format(item.lab.a, 2)}, b* ${format(item.lab.b, 2)}</p>
         </article>`).join("");
 }
@@ -412,8 +435,8 @@ $("clearHistory").addEventListener("click", () => {
 
 $("exportCSV").addEventListener("click", () => {
     if (!state.history.length) return alert("Chưa có lịch sử để xuất.");
-    const rows = [["Date", "Sample", "R", "G", "B", "L", "a", "b", "DeltaE", "Estimated_N"]];
-    state.history.forEach(i => rows.push([i.date, i.sample, i.rgb.r, i.rgb.g, i.rgb.b, i.lab.L, i.lab.a, i.lab.b, i.deltaE, i.N ?? ""]));
+    const rows = [["Date", "Sample", "R", "G", "B", "L", "a", "b", "DeltaE", "Estimated_N", "Threshold_N", "N_Percent_Of_Threshold", "Percent_Above_Threshold", "Within_Calibration_Range"]];
+    state.history.forEach(i => rows.push([i.date, i.sample, i.rgb.r, i.rgb.g, i.rgb.b, i.lab.L, i.lab.a, i.lab.b, i.deltaE, i.N ?? "", i.threshold ?? "", i.thresholdPercent ?? "", i.excessPercent ?? "", i.inRange ?? ""]));
     const csv = rows.map(row => row.map(v => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\n");
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob); const link = document.createElement("a");
