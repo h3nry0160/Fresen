@@ -311,18 +311,45 @@ tr:last-child td { border-bottom: 0; }
     .alert-icon { width: 40px; height: 40px; border-radius: 12px; font-size: 19px; }
 }
 
-/* V8: threshold-relative quantitative indicator */
-.threshold-index { --index-color: #64748b; margin-top: 18px; padding: clamp(15px, 3vw, 24px); border: 1px solid #dce5f1; border-radius: 16px; background: linear-gradient(135deg, #fff, #f5f8fc); }
-.threshold-index.index-below { --index-color: #08765a; background: linear-gradient(135deg, #fff, #effaf5); }
-.threshold-index.index-above { --index-color: #b5263c; background: linear-gradient(135deg, #fff, #fff0f2); }
-.threshold-index.index-uncertain { --index-color: #956211; background: linear-gradient(135deg, #fff, #fff7e7); }
-.index-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; align-items: center; }
-.index-kicker { font-size: 10px; letter-spacing: .12em; font-weight: 850; color: var(--index-color); }
-.index-heading h3 { margin: 3px 0; font-size: 18px; }
-#thresholdPercent { font-size: clamp(28px, 5vw, 44px); line-height: 1.2; color: var(--index-color); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.index-track { margin-top: 16px; height: 14px; border-radius: 999px; background: #dfe7ef; overflow: hidden; }
-.index-fill { width: 0; height: 100%; background: var(--index-color); border-radius: inherit; transition: width .35s ease; }
-.index-scale { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; font-weight: 650; color: #516075; }
-#thresholdExplanation { margin: 12px 0 4px; color: var(--index-color); font-weight: 700; }
-.index-note { margin: 8px 0 0; color: #536177; font-size: 12px; line-height: 1.6; }
-@media (prefers-reduced-motion: reduce) { .index-fill { transition: none; } .alert-danger { animation: none; } }
+/* V9: excess-only warning, placed above technical result cards. */
+.result-section .freshness-alert { margin: 0 0 18px; align-items: start; }
+.excess-indicator {
+    margin: 13px 0 12px;
+    padding: clamp(14px, 3vw, 24px);
+    border: 1px solid #efb3bb;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #fff, #ffe6ea);
+}
+.excess-label {
+    display: block;
+    color: var(--danger-dark);
+    font-size: 11px;
+    font-weight: 850;
+    letter-spacing: .08em;
+}
+.alert-copy .excess-value {
+    display: block;
+    margin: 5px 0 8px;
+    font-size: clamp(40px, 7vw, 64px);
+    line-height: 1.08;
+    letter-spacing: -.035em;
+    color: var(--danger-dark);
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.alert-copy .excess-context { color: #754550; font-size: 12px; line-height: 1.5; }
+.alert-outside-range #resultMessage {
+    padding: 10px 12px;
+    border-left: 3px solid #bd821b;
+    border-radius: 6px;
+    background: #fff5db;
+    color: #805b14;
+}
+.history-item .history-excess { color: var(--danger-dark); }
+.history-item .history-range-warning { color: #805b14; }
+@media (max-width: 520px) {
+    .alert-copy .excess-value { font-size: clamp(32px, 10vw, 48px); }
+    .excess-indicator { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .alert-danger { animation: none; } }
