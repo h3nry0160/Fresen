@@ -314,14 +314,15 @@ function renderResult(result) {
     const alertTitle = $("freshnessAlertTitle");
     const messageEl = $("resultMessage");
 
-    alertEl.classList.remove("alert-neutral", "alert-safe", "alert-danger", "alert-warning");
+    alertEl.classList.remove("alert-neutral", "alert-safe", "alert-danger", "alert-warning", "alert-outside-range");
 
-    renderThresholdIndex(result);
+    renderExcessIndicator(result);
     if (result.estimated_n) {
         const nValue = Number(result.estimated_n.value);
         const threshold = Number(result.freshness?.threshold ?? 30);
         const rawN = Number(result.estimated_n.raw_value ?? nValue);
         const withinRange = result.estimated_n.within_calibration_range === true;
+        alertEl.classList.toggle("alert-outside-range", !withinRange);
         $("nResult").textContent = rawN < 0 ? "Không xác định (N âm)" :
             Number.isFinite(nValue) ? `${nValue.toFixed(3)} mg/100g` : "—";
         $("thresholdResult").textContent = `${threshold} mg/100g`;
@@ -366,32 +367,27 @@ function renderResult(result) {
     $("resultSection").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function renderThresholdIndex(result) {
-    const panel = $("thresholdIndex");
-    const value = $("thresholdPercent");
-    const fill = $("thresholdFill");
-    const explanation = $("thresholdExplanation");
+// Display only the percentage ABOVE the threshold, as computed by the backend.
+function formatExcessPercent(percent) {
+    return percent < 0.1 ? "<0.1%" : `+${percent.toFixed(1)}%`;
+}
+
+function renderExcessIndicator(result) {
+    const panel = $("excessIndicator");
+    const value = $("excessPercent");
+    const context = $("excessContext");
     const f = result.freshness;
-    const percent = f?.threshold_percent;
-    panel.classList.remove("index-below", "index-above", "index-uncertain");
-    $("indexLimit").textContent = `100% = ${f?.threshold ?? 30} mg/100g`;
-    if (typeof percent !== "number" || !Number.isFinite(percent) || percent < 0) {
-        value.textContent = "—";
-        fill.style.width = "0%";
-        panel.classList.add("index-uncertain");
-        explanation.textContent = "Chưa có chỉ số hợp lệ. Cần đường chuẩn và N ước tính không âm trước khi giới hạn.";
-        return;
-    }
-    value.textContent = `${percent.toFixed(1)}%`;
-    fill.style.width = `${Math.min(100, percent)}%`;
-    const outside = result.estimated_n?.within_calibration_range !== true;
-    const above = f.is_spoiled === true;
-    panel.classList.add(outside ? "index-uncertain" : above ? "index-above" : "index-below");
-    let detail = above
-        ? `N ước tính vượt ngưỡng ${f.excess_percent.toFixed(1)}% (thanh hiển thị tối đa 100%).`
-        : percent === 100 ? "N ước tính đúng bằng ngưỡng đánh giá." : `N ước tính thấp hơn ngưỡng ${(100 - percent).toFixed(1)}%.`;
-    if (outside) detail += " Ngoài phạm vi đường chuẩn: chỉ là giá trị ngoại suy, chưa được kiểm chứng.";
-    explanation.textContent = detail;
+    const excess = f?.excess_percent;
+    const show = f?.is_spoiled === true &&
+        Number.isFinite(excess) && excess > 0 &&
+        (result.estimated_n?.raw_value ?? -1) >= 0;
+
+    // Reset every time, so a previous red warning cannot remain on a new sample.
+    panel.classList.toggle("hidden", !show);
+    value.textContent = show ? formatExcessPercent(excess) : "—";
+    context.textContent = show
+        ? `So với ngưỡng ${f.threshold} mg/100g; không phải tỷ lệ thực phẩm đã phân hủy.`
+        : "";
 }
 
 function saveHistory(result) {
@@ -423,7 +419,9 @@ function renderHistory() {
             <p><strong>Thời gian:</strong> ${new Date(item.date).toLocaleString()}</p>
             <p><strong>ΔE:</strong> ${format(item.deltaE, 3)} · <strong>N:</strong> ${item.N == null ? "N/A" : format(item.N, 3) + " mg/100g"}</p>
             <p><strong>Trạng thái:</strong> ${item.freshnessStatus === "spoiled" ? "VƯỢT NGƯỠNG" : item.freshnessStatus === "usable" ? "KHÔNG VƯỢT NGƯỠNG" : "CHƯA ĐÁNH GIÁ"}</p>
-            <p><strong>Mức N so với ngưỡng:</strong> ${item.thresholdPercent == null ? "—" : format(item.thresholdPercent, 1) + "%"}${item.inRange === false ? " · Ngoài khoảng đường chuẩn" : ""}</p>
+            ${item.freshnessStatus === "spoiled" && Number.isFinite(item.excessPercent) && item.excessPercent > 0
+                ? `<p class="history-excess"><strong>Mức vượt ngưỡng: ${formatExcessPercent(item.excessPercent).replace("<", "&lt;")}</strong></p>` : ""}
+            ${item.inRange === false ? `<p class="history-range-warning">Ngoài khoảng đường chuẩn — cần kiểm tra lại.</p>` : ""}
             <p><strong>CIELAB:</strong> L* ${format(item.lab.L, 2)}, a* ${format(item.lab.a, 2)}, b* ${format(item.lab.b, 2)}</p>
         </article>`).join("");
 }
