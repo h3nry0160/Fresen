@@ -42,10 +42,10 @@ async function apiFetch(url, options = {}) {
 async function checkApi() {
     try {
         await apiFetch(`${API}/health`);
-        $("apiStatus").textContent = "Máy chủ Fresen đã sẵn sàng.";
+        $("apiStatus").textContent = "Đã kết nối máy chủ.";
         $("apiStatus").className = "api-status ok";
     } catch (error) {
-        $("apiStatus").textContent = "Không kết nối được máy chủ Fresen. Vui lòng tải lại trang sau ít phút.";
+        $("apiStatus").textContent = "Chưa kết nối được máy chủ. Hãy tải lại trang.";
         $("apiStatus").className = "api-status error";
     }
 }
@@ -209,7 +209,7 @@ window.deleteCalibration = async index => {
 function renderCalibration() {
     const container = $("calibrationTable");
     if (!state.calibration.length) {
-        container.innerHTML = `<p class="hint">Chưa có điểm calibration.</p>`;
+        container.innerHTML = `<p class="hint">Chưa có điểm đường chuẩn.</p>`;
     } else {
         container.innerHTML = `<table><thead><tr><th>#</th><th>N</th><th>ΔE</th><th></th></tr></thead><tbody>${state.calibration.map((p, i) => `
             <tr><td>${i + 1}</td><td>${format(p.n, 4)}</td><td>${format(p.delta_e, 4)}</td><td><button class="button secondary" onclick="deleteCalibration(${i})">Xóa</button></td></tr>`).join("")}
@@ -220,7 +220,7 @@ function renderCalibration() {
         const m = state.model;
         $("regressionInfo").innerHTML = `ΔE = <strong>${m.slope.toFixed(5)} × N ${m.intercept >= 0 ? "+" : "−"} ${Math.abs(m.intercept).toFixed(5)}</strong><br>R² = <strong>${m.r_squared.toFixed(5)}</strong> · ${m.point_count} điểm`;
     } else {
-        $("regressionInfo").textContent = "Cần ít nhất 2 điểm có N khác nhau để tạo hồi quy tuyến tính.";
+        $("regressionInfo").textContent = "Cần ít nhất hai điểm có N khác nhau.";
     }
     drawCalibrationChart();
 }
@@ -293,7 +293,7 @@ $("analyzeBtn").addEventListener("click", async () => {
 
 function renderResult(result) {
     if (!result?.sample?.rgb || !result?.sample?.lab) {
-        throw new Error("Máy chủ trả về kết quả không đầy đủ.");
+        throw new Error("Kết quả phân tích chưa đầy đủ.");
     }
 
     const rgb = result.sample.rgb;
@@ -313,8 +313,16 @@ function renderResult(result) {
     const alertIcon = $("freshnessAlertIcon");
     const alertTitle = $("freshnessAlertTitle");
     const messageEl = $("resultMessage");
+    const methodEl = $("estimateMethod");
+    const assessmentCard = $("assessmentCard");
+    methodEl.classList.add("hidden");
+    methodEl.textContent = "";
+    methodEl.removeAttribute("title");
+    methodEl.classList.remove("method-extrapolation");
+    assessmentCard.classList.remove("result-green", "result-red");
+    assessmentCard.classList.add("result-gray");
 
-    alertEl.classList.remove("alert-neutral", "alert-safe", "alert-danger", "alert-warning", "alert-outside-range");
+    alertEl.classList.remove("alert-neutral", "alert-safe", "alert-danger", "alert-warning");
 
     renderExcessIndicator(result);
     if (result.estimated_n) {
@@ -322,47 +330,58 @@ function renderResult(result) {
         const threshold = Number(result.freshness?.threshold ?? 30);
         const rawN = Number(result.estimated_n.raw_value ?? nValue);
         const withinRange = result.estimated_n.within_calibration_range === true;
-        alertEl.classList.toggle("alert-outside-range", !withinRange);
+        if (Number.isFinite(rawN) && rawN >= 0 && Number.isFinite(nValue) && result.freshness?.is_spoiled != null) {
+            methodEl.textContent = withinRange ? "Nội suy" : "Ngoại suy";
+            methodEl.title = withinRange ? "Trong khoảng đường chuẩn" : "Ngoài khoảng đường chuẩn";
+            methodEl.classList.toggle("method-extrapolation", !withinRange);
+            methodEl.classList.remove("hidden");
+        }
         $("nResult").textContent = rawN < 0 ? "Không xác định (N âm)" :
             Number.isFinite(nValue) ? `${nValue.toFixed(3)} mg/100g` : "—";
         $("thresholdResult").textContent = `${threshold} mg/100g`;
 
-        const rangeMessage = withinRange
-            ? "Giá trị nằm trong khoảng của đường chuẩn."
-            : "Cảnh báo: kết quả ngoài khoảng đường chuẩn; cần kiểm tra lại bằng phương pháp thực nghiệm.";
         let assessmentMessage = "";
 
-        if (rawN < 0 || result.freshness?.is_spoiled == null) {
+        if (!Number.isFinite(rawN) || !Number.isFinite(nValue) || rawN < 0 || result.freshness?.is_spoiled == null) {
             $("freshnessResult").textContent = "CHƯA ĐÁNH GIÁ";
             alertEl.classList.add("alert-warning");
             alertIcon.textContent = "?";
-            alertTitle.textContent = "CHƯA THỂ ĐÁNH GIÁ MẪU";
-            assessmentMessage = rawN < 0 ? "Mô hình cho N âm trước khi giới hạn về 0; không dùng kết quả này để kết luận độ tươi." : "Hệ thống chưa có đủ dữ liệu để đánh giá mẫu này.";
+            alertTitle.textContent = "Chưa thể đánh giá mẫu";
+            assessmentMessage = rawN < 0 ? "N tính được có giá trị âm; chưa thể đánh giá mẫu." : "Chưa đủ dữ liệu để đánh giá mẫu.";
         } else if (result.freshness.is_spoiled === true) {
             $("freshnessResult").textContent = "VƯỢT NGƯỠNG";
             alertEl.classList.add("alert-danger");
+            assessmentCard.classList.replace("result-gray", "result-red");
             alertIcon.textContent = "!";
-            alertTitle.textContent = "ƯỚC TÍNH VƯỢT NGƯỠNG — KHÔNG NÊN SỬ DỤNG";
-            assessmentMessage = `N ước tính ${nValue.toFixed(3)} mg/100g, vượt ngưỡng đánh giá ${threshold} mg/100g.`;
+            alertTitle.textContent = "Ước tính vượt ngưỡng — không nên sử dụng";
+            assessmentMessage = "";
         } else {
             $("freshnessResult").textContent = "KHÔNG VƯỢT NGƯỠNG";
-            alertEl.classList.add(withinRange ? "alert-safe" : "alert-warning");
-            alertIcon.textContent = withinRange ? "✓" : "!";
-            alertTitle.textContent = "ƯỚC TÍNH KHÔNG VƯỢT NGƯỠNG";
-            assessmentMessage = `N ước tính ${nValue.toFixed(3)} mg/100g, không vượt ngưỡng đánh giá ${threshold} mg/100g. Kết quả không xác nhận mẫu an toàn để ăn.`;
+            alertEl.classList.add(withinRange ? "alert-safe" : "alert-neutral");
+            if (withinRange) assessmentCard.classList.replace("result-gray", "result-green");
+            alertIcon.textContent = withinRange ? "✓" : "i";
+            alertTitle.textContent = "Ước tính không vượt ngưỡng";
+            assessmentMessage = "";
         }
-        messageEl.textContent = `${assessmentMessage} ${rangeMessage}`;
+        messageEl.textContent = assessmentMessage;
     } else {
         $("nResult").textContent = "Chưa có đường chuẩn";
         $("thresholdResult").textContent = "30 mg/100g";
         $("freshnessResult").textContent = "CHƯA ĐÁNH GIÁ";
         alertEl.classList.add("alert-warning");
         alertIcon.textContent = "?";
-        alertTitle.textContent = "CHƯA THỂ SUY RA NỒNG ĐỘ N";
+        alertTitle.textContent = "Chưa thể ước tính N";
         messageEl.textContent = `Đã tính được ΔE = ${Number.isFinite(deltaE) ? deltaE.toFixed(3) : "—"}, nhưng chưa thể suy ra nồng độ N. Hãy kiểm tra dữ liệu đường chuẩn.`;
     }
 
-    $("technicalResult").textContent = JSON.stringify(result, null, 2);
+    messageEl.classList.toggle("hidden", !messageEl.textContent);
+    // Keep numerical and range information; avoid repeating the API's prose.
+    const technical = { ...result };
+    if (result.freshness) {
+        const { message, ...freshnessData } = result.freshness;
+        technical.freshness = freshnessData;
+    }
+    $("technicalResult").textContent = JSON.stringify(technical, null, 2);
     $("resultSection").classList.remove("hidden");
     $("resultSection").scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -386,7 +405,7 @@ function renderExcessIndicator(result) {
     panel.classList.toggle("hidden", !show);
     value.textContent = show ? formatExcessPercent(excess) : "—";
     context.textContent = show
-        ? `So với ngưỡng ${f.threshold} mg/100g; không phải tỷ lệ thực phẩm đã phân hủy.`
+        ? `So với ngưỡng ${f.threshold} mg/100g.`
         : "";
 }
 
@@ -421,7 +440,7 @@ function renderHistory() {
             <p><strong>Trạng thái:</strong> ${item.freshnessStatus === "spoiled" ? "VƯỢT NGƯỠNG" : item.freshnessStatus === "usable" ? "KHÔNG VƯỢT NGƯỠNG" : "CHƯA ĐÁNH GIÁ"}</p>
             ${item.freshnessStatus === "spoiled" && Number.isFinite(item.excessPercent) && item.excessPercent > 0
                 ? `<p class="history-excess"><strong>Mức vượt ngưỡng: ${formatExcessPercent(item.excessPercent).replace("<", "&lt;")}</strong></p>` : ""}
-            ${item.inRange === false ? `<p class="history-range-warning">Ngoài khoảng đường chuẩn — cần kiểm tra lại.</p>` : ""}
+            ${item.N != null && typeof item.inRange === "boolean" ? `<p><strong>Phương pháp:</strong> ${item.inRange ? "Nội suy" : "Ngoại suy"}</p>` : ""}
             <p><strong>CIELAB:</strong> L* ${format(item.lab.L, 2)}, a* ${format(item.lab.a, 2)}, b* ${format(item.lab.b, 2)}</p>
         </article>`).join("");
 }
